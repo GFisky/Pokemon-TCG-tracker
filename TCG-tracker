@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TCG Tracker" />
+  <meta name="theme-color" content="#0a0e1a" />
+  <title>Pokémon TCG Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- PWA manifest inline -->
+  <script>
+    const manifest = {
+      name: "Pokémon TCG Tracker",
+      short_name: "TCG Tracker",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#0a0e1a",
+      theme_color: "#0a0e1a",
+      description: "Track Pokémon TCG set releases, pre-orders, and prices",
+      icons: [
+        { src: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-ball.png", sizes: "30x30", type: "image/png" }
+      ]
+    };
+    const blob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
+    const manifestURL = URL.createObjectURL(blob);
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = manifestURL;
+    document.head.appendChild(link);
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0e1a; --surface: #111827; --surface2: #1a2234;
+      --border: #1f2d45; --accent: #ffd700; --blue: #3b82f6;
+      --text: #e8eaf0; --muted: #6b7a99; --green: #22c55e; --orange: #f97316;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; -webkit-font-smoothing: antialiased; padding-bottom: env(safe-area-inset-bottom); }
+    #root { max-width: 1200px; margin: 0 auto; padding: 0 16px 80px; }
+
+```
+.header { padding: 20px 0 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-icon { font-size: 32px; }
+.logo-text { font-family: 'Bangers', cursive; font-size: 28px; letter-spacing: 2px; color: var(--accent); line-height: 1; }
+.logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; }
+.header-stats { display: flex; gap: 16px; }
+.stat { text-align: center; }
+.stat-num { font-family: 'Bangers', cursive; font-size: 26px; color: var(--accent); line-height: 1; }
+.stat-label { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+
+.alerts-panel { background: linear-gradient(135deg,#1a1000,#231800); border: 1px solid #4a3500; border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; }
+.alerts-panel h3 { font-size: 13px; color: var(--accent); margin-bottom: 8px; }
+.alert-item { display: flex; justify-content: space-between; align-items: center; font-size: 13px; padding: 5px 0; border-bottom: 1px solid #2a1f00; }
+.alert-item:last-child { border-bottom: none; }
+.alert-item button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 20px; background: var(--surface); border-radius: 10px; padding: 4px; }
+.tab-btn { flex: 1; padding: 9px 4px; border: none; border-radius: 7px; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; background: transparent; color: var(--muted); transition: all .2s; }
+.tab-btn.active { background: var(--surface2); color: var(--text); }
+
+.controls { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.search-box { flex: 1; min-width: 160px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; outline: none; -webkit-appearance: none; }
+.search-box:focus { border-color: var(--blue); }
+.search-box::placeholder { color: var(--muted); }
+select { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 13px; outline: none; cursor: pointer; -webkit-appearance: none; }
+
+.filter-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.filter-btn { padding: 7px 13px; border-radius: 20px; border: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; font-family: 'DM Sans', sans-serif; }
+.filter-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(255,215,0,.07); }
+
+.results-count { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+
+.sets-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+@media (max-width: 500px) { .sets-grid { grid-template-columns: 1fr 1fr; gap: 10px; } }
+
+.set-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; position: relative; overflow: hidden; transition: transform .2s, border-color .2s; }
+.set-card:active { transform: scale(.98); }
+.set-card.upcoming-card { border-color: rgba(255,215,0,.3); }
+.card-glow { position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); opacity: 0; }
+.upcoming-card .card-glow { opacity: .5; }
+
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; min-height: 40px; }
+.set-logo { max-height: 38px; max-width: 120px; object-fit: contain; }
+.watch-btn { background: none; border: none; font-size: 20px; cursor: pointer; padding: 2px; line-height: 1; }
+
+.series-tag { font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 3px; }
+.set-name { font-size: 14px; font-weight: 600; margin-bottom: 8px; line-height: 1.3; }
+.set-meta { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.meta-item { font-size: 11px; color: var(--muted); }
+.card-footer { display: flex; justify-content: space-between; align-items: center; }
+.set-symbol { height: 20px; opacity: .5; }
+
+.badge { font-size: 10px; font-weight: 600; padding: 3px 9px; border-radius: 20px; text-transform: uppercase; letter-spacing: .5px; }
+.badge.released { background: rgba(34,197,94,.1); color: var(--green); border: 1px solid rgba(34,197,94,.3); }
+.badge.upcoming { background: rgba(59,130,246,.1); color: var(--blue); border: 1px solid rgba(59,130,246,.3); }
+.badge.soon { background: rgba(249,115,22,.1); color: var(--orange); border: 1px solid rgba(249,115,22,.3); }
+.badge.today { background: rgba(255,215,0,.15); color: var(--accent); border: 1px solid rgba(255,215,0,.4); }
+.badge.tba { background: rgba(107,122,153,.1); color: var(--muted); border: 1px solid rgba(107,122,153,.2); }
+
+.ai-panel { background: linear-gradient(135deg,#0d1525,#111f35); border: 1px solid #1e3a5f; border-radius: 14px; padding: 20px; }
+.ai-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.ai-header h3 { font-size: 17px; font-weight: 600; }
+.ai-subtitle { color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+.ai-input-row { display: flex; gap: 8px; }
+.ai-input { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 14px; outline: none; -webkit-appearance: none; }
+.ai-input:focus { border-color: var(--blue); }
+.ai-btn { background: var(--blue); border: none; border-radius: 8px; padding: 10px 18px; color: #fff; font-family: 'DM Sans', sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; }
+.ai-btn:disabled { opacity: .5; }
+.ai-response { margin-top: 14px; background: var(--surface); border-radius: 10px; padding: 14px; font-size: 13px; line-height: 1.7; border-left: 3px solid var(--blue); }
+
+.price-section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 32px 20px; text-align: center; }
+.price-section h2 { font-family: 'Bangers', cursive; font-size: 26px; letter-spacing: 1px; color: var(--accent); margin-bottom: 10px; }
+.price-section p { color: var(--muted); font-size: 13px; }
+.price-links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
+.price-link { display: inline-flex; align-items: center; gap: 6px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 16px; color: var(--text); font-size: 13px; text-decoration: none; }
+
+.empty { text-align: center; color: var(--muted); padding: 60px 0; font-size: 14px; }
+.loading { text-align: center; padding: 60px 0; color: var(--muted); }
+.loading-ball { width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(var(--accent) 180deg,#222 180deg); margin: 0 auto 14px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* iOS safe areas */
+@supports (padding: env(safe-area-inset-bottom)) {
+  body { padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+}
+```
+
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+const API_BASE = "https://api.pokemontcg.io/v2";
+const ALERT_KEY = "ptcg_alerts";
+const WATCH_KEY = "ptcg_watched";
+
+function getLS(k, def) { try { return JSON.parse(localStorage.getItem(k) || def); } catch { return JSON.parse(def); } }
+function setLS(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+
+function daysUntil(d) {
+  if (!d) return null;
+  return Math.ceil((new Date(d) - new Date()) / 86400000);
+}
+function fmtDate(d) {
+  if (!d) return "TBA";
+  return new Date(d).toLocaleDateString("en-US", { month:"short", day:"numeric", year:"numeric" });
+}
+
+function Badge({ releaseDate }) {
+  const d = daysUntil(releaseDate);
+  if (d === null) return <span className="badge tba">TBA</span>;
+  if (d < 0)  return <span className="badge released">Released</span>;
+  if (d === 0) return <span className="badge today">Today!</span>;
+  if (d <= 7)  return <span className="badge soon">{d}d away</span>;
+  return <span className="badge upcoming">{d} days</span>;
+}
+
+function SetCard({ set, watched, onToggle }) {
+  const isWatched = watched.includes(set.id);
+  const d = daysUntil(set.releaseDate);
+  return (
+    <div className={`set-card ${d !== null && d >= 0 ? "upcoming-card" : ""}`}>
+      <div className="card-glow" />
+      <div className="card-header">
+        <img src={set.images?.logo} alt={set.name} className="set-logo" onError={e => e.target.style.display="none"} />
+        <button className="watch-btn" onClick={() => onToggle(set.id)}>{isWatched ? "🔔" : "🔕"}</button>
+      </div>
+      <div className="series-tag">{set.series}</div>
+      <h3 className="set-name">{set.name}</h3>
+      <div className="set-meta">
+        <span className="meta-item">📅 {fmtDate(set.releaseDate)}</span>
+        <span className="meta-item">🃏 {set.total} cards</span>
+      </div>
+      <div className="card-footer">
+        <Badge releaseDate={set.releaseDate} />
+        {set.images?.symbol && <img src={set.images.symbol} alt="" className="set-symbol" />}
+      </div>
+    </div>
+  );
+}
+
+function AIPanel({ sets }) {
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const ask = async () => {
+    if (!q.trim() || loading) return;
+    setLoading(true); setRes("");
+    const ctx = sets.slice(0,30).map(s => `${s.name} (${s.series}) - ${s.releaseDate||"TBA"} - ${s.total} cards`).join("\n");
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({
+          model:"claude-sonnet-4-20250514", max_tokens:1000,
+          system:`You are a Pokémon TCG expert. Use this set data:\n\n${ctx}\n\nBe concise and friendly.`,
+          messages:[{role:"user",content:q}]
+        })
+      });
+      const d = await r.json();
+      setRes(d.content?.[0]?.text || "No response.");
+    } catch { setRes("Failed to connect."); }
+    setLoading(false);
+  };
+
+  return (
+    <div className="ai-panel">
+      <div className="ai-header"><span>✨</span><h3>AI Assistant</h3></div>
+      <p className="ai-subtitle">Ask about sets, release dates, or collecting tips</p>
+      <div className="ai-input-row">
+        <input className="ai-input" value={q} onChange={e=>setQ(e.target.value)}
+          onKeyDown={e=>e.key==="Enter"&&ask()} placeholder="e.g. What sets release this year?" />
+        <button className="ai-btn" onClick={ask} disabled={loading}>{loading?"...":"Ask"}</button>
+      </div>
+      {res && <div className="ai-response">{res}</div>}
+    </div>
+  );
+}
+
+function App() {
+  const [sets, setSets] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("release-desc");
+  const [watched, setWatched] = useState(() => getLS(WATCH_KEY, "[]"));
+  const [alerts, setAlerts] = useState(() => getLS(ALERT_KEY, "[]"));
+  const [tab, setTab] = useState("sets");
+
+  useEffect(() => {
+    fetch(`${API_BASE}/sets?pageSize=250`)
+      .then(r => r.json())
+      .then(d => { setSets(d.data || []); setLoading(false); })
+      .catch(() => { setError("Failed to load sets."); setLoading(false); });
+  }, []);
+
+  useEffect(() => {
+    if (!sets.length || !watched.length) return;
+    const newAlerts = [];
+    sets.filter(s => watched.includes(s.id)).forEach(s => {
+      const d = daysUntil(s.releaseDate);
+      if (d !== null && d >= 0 && d <= 30) {
+        const msg = d === 0 ? `🎉 ${s.name} releases TODAY!`
+          : d <= 7 ? `⚡ ${s.name} releases in ${d} days!`
+          : `📅 ${s.name} releases in ${d} days`;
+        newAlerts.push({ message: msg, setId: s.id });
+      }
+    });
+    if (newAlerts.length) {
+      setAlerts(prev => {
+        const merged = [...prev, ...newAlerts.filter(a => !prev.find(p => p.setId === a.setId))];
+        setLS(ALERT_KEY, merged); return merged;
+      });
+    }
+  }, [sets, watched]);
+
+  const toggleWatch = useCallback(id => {
+    setWatched(prev => {
+      const next = prev.includes(id) ? prev.filter(w => w !== id) : [...prev, id];
+      setLS(WATCH_KEY, next); return next;
+    });
+  }, []);
+
+  const dismissAlert = i => setAlerts(prev => { const n = prev.filter((_,idx)=>idx!==i); setLS(ALERT_KEY,n); return n; });
+
+  const upcomingCount = sets.filter(s => { const d = daysUntil(s.releaseDate); return d !== null && d >= 0; }).length;
+
+  const filtered = sets.filter(s => {
+    const q = search.toLowerCase();
+    if (q && !s.name.toLowerCase().includes(q) && !s.series?.toLowerCase().includes(q)) return false;
+    if (filter === "upcoming") return daysUntil(s.releaseDate) !== null && daysUntil(s.releaseDate) >= 0;
+    if (filter === "released") return !s.releaseDate || daysUntil(s.releaseDate) < 0;
+    if (filter === "watched") return watched.includes(s.id);
+    return true;
+  }).sort((a,b) => {
+    if (sort === "release-desc") return new Date(b.releaseDate||0) - new Date(a.releaseDate||0);
+    if (sort === "release-asc") return new Date(a.releaseDate||0) - new Date(b.releaseDate||0);
+    if (sort === "name") return a.name.localeCompare(b.name);
+    if (sort === "cards") return (b.total||0) - (a.total||0);
+    return 0;
+  });
+
+  return (
+    <div>
+      <header className="header">
+        <div className="logo">
+          <div className="logo-icon">⚡</div>
+          <div>
+            <div className="logo-text">TCG Tracker</div>
+            <div className="logo-sub">Pokémon Card Sets</div>
+          </div>
+        </div>
+        {!loading && (
+          <div className="header-stats">
+            <div className="stat"><div className="stat-num">{sets.length}</div><div className="stat-label">Sets</div></div>
+            <div className="stat"><div className="stat-num">{upcomingCount}</div><div className="stat-label">Upcoming</div></div>
+            <div className="stat"><div className="stat-num">{watched.length}</div><div className="stat-label">Watching</div></div>
+          </div>
+        )}
+      </header>
+
+      {alerts.length > 0 && (
+        <div className="alerts-panel">
+          <h3>🔔 Your Alerts</h3>
+          {alerts.map((a,i) => (
+            <div key={i} className="alert-item">
+              <span>{a.message}</span>
+              <button onClick={() => dismissAlert(i)}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="tabs">
+        {[["sets","📦 Sets"],["ai","✨ AI"],["prices","💰 Prices"]].map(([k,l]) => (
+          <button key={k} className={`tab-btn ${tab===k?"active":""}`} onClick={()=>setTab(k)}>{l}</button>
+        ))}
+      </div>
+
+      {tab === "sets" && (
+        <>
+          <div className="controls">
+            <input className="search-box" placeholder="🔍 Search sets..." value={search} onChange={e=>setSearch(e.target.value)} />
+            <select value={sort} onChange={e=>setSort(e.target.value)}>
+              <option value="release-desc">Newest</option>
+              <option value="release-asc">Oldest</option>
+              <option value="name">A–Z</option>
+              <option value="cards">Most Cards</option>
+            </select>
+          </div>
+          <div className="filter-btns">
+            {[["all","All"],["upcoming","🚀 Upcoming"],["released","✅ Released"],["watched","🔔 Watching"]].map(([v,l]) => (
+              <button key={v} className={`filter-btn ${filter===v?"active":""}`} onClick={()=>setFilter(v)}>{l}</button>
+            ))}
+          </div>
+          {loading ? (
+            <div className="loading"><div className="loading-ball"/><div>Loading sets...</div></div>
+          ) : error ? (
+            <div className="empty">{error}</div>
+          ) : (
+            <>
+              <div className="results-count">{filtered.length} sets found</div>
+              <div className="sets-grid">
+                {filtered.map(s => <SetCard key={s.id} set={s} watched={watched} onToggle={toggleWatch} />)}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {tab === "ai" && <AIPanel sets={sets} />}
+
+      {tab === "prices" && (
+        <div className="price-section">
+          <h2>💰 Price Tracking</h2>
+          <p>Compare prices across major retailers when sets launch or restock.</p>
+          <div className="price-links">
+            {[["🛒 TCGPlayer","https://www.tcgplayer.com"],["📦 PokeOrder","https://www.pokeorder.com"],
+              ["🏬 Pokemon Center","https://www.pokemoncenter.com"],["🔖 eBay","https://www.ebay.com/sch/i.html?_nkw=pokemon+tcg"],
+              ["📊 PriceCharting","https://www.pricecharting.com/category/pokemon-cards"]
+            ].map(([l,u]) => <a key={u} href={u} target="_blank" rel="noreferrer" className="price-link">{l} ↗</a>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+
+</body>
+</html>
